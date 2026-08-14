@@ -1,0 +1,6 @@
+{
+  "name": "WhereSG AI - Singapore Property & Neighbourhood Finder",
+  "description": "AI-powered property and neighbourhood recommendation engine for Singapore to buy or rent based on convenience, schools, commute, amenities, and official URA & HDB data.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
