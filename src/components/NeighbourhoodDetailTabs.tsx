@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { DiscussionForum } from './DiscussionForum';
+import { CommentCount } from 'disqus-react';
 import {
   Sparkles,
   Train,
@@ -54,7 +56,7 @@ export const NeighbourhoodDetailTabs: React.FC<NeighbourhoodDetailTabsProps> = (
   onOpenRentVsBuy,
 }) => {
   const isP1Objective = query.objective === 'p1_application';
-  const [activeTab, setActiveTab] = useState<'overview' | 'p1_strategy' | 'transport' | 'schools' | 'amenities' | 'lifestyle' | 'market' | 'insights'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'p1_strategy' | 'transport' | 'schools' | 'amenities' | 'lifestyle' | 'market' | 'insights' | 'discussion'>('overview');
 
   const {
     neighbourhood: n,
@@ -84,6 +86,7 @@ export const NeighbourhoodDetailTabs: React.FC<NeighbourhoodDetailTabsProps> = (
     { id: 'lifestyle', label: 'Lifestyle' },
     { id: 'market', label: 'Market' },
     { id: 'insights', label: 'Insights & Sentiment' },
+    { id: 'discussion', label: 'Discussion Forum' },
   ] as const;
 
   return (
@@ -147,13 +150,27 @@ export const NeighbourhoodDetailTabs: React.FC<NeighbourhoodDetailTabsProps> = (
             key={tab.id}
             id={`detail-tab-${tab.id}`}
             onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-3 text-xs sm:text-sm font-semibold transition-all border-b-2 whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-3 text-xs sm:text-sm font-semibold transition-all border-b-2 whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
               activeTab === tab.id
                 ? 'border-blue-600 text-blue-600 bg-white font-bold'
                 : 'border-transparent text-slate-400 hover:text-[#0F172A] hover:bg-slate-100/60'
             }`}
           >
-            {tab.label}
+            <span>{tab.label}</span>
+            {tab.id === 'discussion' && (
+              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-mono font-medium">
+                <CommentCount
+                  shortname="aiagentdemo"
+                  config={{
+                    url: `${typeof window !== 'undefined' ? window.location.origin : 'https://estatemetric.sg'}/estate/${n.id}`,
+                    identifier: `estate-${n.id}`,
+                    title: `${n.name} Estate Discussion & Community Forum`,
+                  }}
+                >
+                  Forum
+                </CommentCount>
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -989,6 +1006,14 @@ export const NeighbourhoodDetailTabs: React.FC<NeighbourhoodDetailTabsProps> = (
               </div>
             </div>
           </div>
+        )}
+
+        {/* 8. DISCUSSION FORUM TAB */}
+        {activeTab === 'discussion' && (
+          <DiscussionForum
+            neighbourhood={n}
+            language="en"
+          />
         )}
       </div>
     </div>
