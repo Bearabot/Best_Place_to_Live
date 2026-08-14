@@ -1,8 +1,20 @@
 import express from 'express';
 import path from 'path';
 import dotenv from 'dotenv';
-import { GoogleGenAI, Type } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
+import { searchOneMapAddress, calculateGeospatialDistance, calculateCommute, classifyMOESchoolDistance } from './services/onemap';
+import { getLiveBusArrivals, calculateTransportMetrics, SG_MRT_STATIONS } from './services/lta';
+import { getHDBTransactions, queryHDBDatastore, fetchHDBDatasetMetadata } from './services/datasets';
+import { getURAPrivateMarket } from './services/ura';
+import { getDemographicsByArea } from './services/singstat';
+import { getMASFinancialRates, calculateMortgageSensitivity, calculateRentVsBuy } from './services/mas';
+import { getLiveEnvironment } from './services/realTimeSG';
+import { getAreaEnrichment } from './services/googleData';
+import { normalizeNeighbourhood, normalizeNeighbourhoodList } from './services/normalizer';
+import { parseSearchQueryAI, generateNeighbourhoodInsightsAI, compareNeighbourhoodsAI } from './services/gemini';
+import { SINGAPORE_NEIGHBOURHOODS } from './src/data/singaporeData';
+import { calculateNeighbourhoodScores } from './src/utils/recommendationEngine';
+import { SearchQuery } from './src/types';
 
 dotenv.config();
 
@@ -11,409 +23,243 @@ const PORT = 3000;
 
 app.use(express.json());
 
-// Lazy-initialized Gemini client with telemetry header
-let aiClient: GoogleGenAI | null = null;
-
-function getAiClient(): GoogleGenAI | null {
-  if (!aiClient && process.env.GEMINI_API_KEY) {
-    aiClient = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-  }
-  return aiClient;
-}
-
 // Health check endpoint
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', hasGeminiKey: !!process.env.GEMINI_API_KEY });
+  res.json({
+    status: 'ok',
+    hasGeminiKey: !!process.env.GEMINI_API_KEY,
+    hasOneMapKey: !!process.env.ONEMAP_API_KEY,
+    hasLTAKey: !!process.env.LTA_API_KEY,
+    hasURAKey: !!process.env.URA_ACCESS_KEY,
+  });
 });
 
-// Endpoint: Parse freeform natural language query into structured SearchQuery
+// Location Spine: Address Search & Geocoding via OneMap
+app.get('/api/location/search', async (req, res) => {
+  try {
+    const q = (req.query.q as string) || '';
+    if (!q.trim()) return res.json({ results: [] });
+    const result = await searchOneMapAddress(q);
+    res.json(result);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Transport: Nearest MRT & Bus Stops
+app.get('/api/transport/nearby', (req, res) => {
+  try {
+    const lat = parseFloat(req.query.lat as string) || 1.3533;
+    const lng = parseFloat(req.query.lng as string) || 103.9452;
+    const transport = calculateTransportMetrics(lat, lng);
+    res.json(transport);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Transport: Bus Arrivals
+app.get('/api/transport/bus/:code', async (req, res) => {
+  try {
+    const code = req.params.code;
+    const result = await getLiveBusArrivals(code);
+    res.json(result);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Commute Routing Calculation
+app.post('/api/commute', async (req, res) => {
+  try {
+    const { coordinates, workplaceId } = req.body;
+    const route = await calculateCommute(
+      coordinates || { latitude: 1.3533, longitude: 103.9452 },
+      workplaceId || 'mbfc'
+    );
+    res.json(route);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Market Data: HDB Resale Transactions (Processed Analytics)
+app.get('/api/hdb/transactions', async (req, res) => {
+  try {
+    const town = (req.query.town as string) || 'Tampines';
+    const flatType = (req.query.flatType as string) || '4 ROOM';
+    const data = await getHDBTransactions(town, flatType);
+    res.json(data);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Market Data: HDB Datastore Search (Direct data.gov.sg API query & filtering)
+// Supports /api/action/datastore_search?resource_id=d_8b84c4ee58e3cfc0ece0d773c8ca6abc
+app.get('/api/hdb/raw-transactions', async (req, res) => {
+  try {
+    let filters: Record<string, string> = {};
+    if (req.query.filters) {
+      try {
+        filters = typeof req.query.filters === 'string' ? JSON.parse(req.query.filters) : req.query.filters;
+      } catch (err) {
+        console.warn('Could not parse filters JSON:', req.query.filters);
+      }
+    }
+
+    const town = (req.query.town as string) || filters.town;
+    const flat_type = (req.query.flat_type as string) || (req.query.flatType as string) || filters.flat_type;
+    const block = (req.query.block as string) || filters.block;
+    const street_name = (req.query.street_name as string) || filters.street_name;
+    const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 50;
+    const offset = req.query.offset ? parseInt(req.query.offset as string, 10) : 0;
+    const q = (req.query.q as string) || undefined;
+    const sort = (req.query.sort as string) || undefined;
+
+    const data = await queryHDBDatastore({
+      town,
+      flat_type,
+      block,
+      street_name,
+      limit,
+      offset,
+      q,
+      sort,
+    });
+    res.json(data);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Market Data: HDB Dataset Metadata
+// API: https://api-production.data.gov.sg/v2/public/api/datasets/d_8b84c4ee58e3cfc0ece0d773c8ca6abc/metadata
+app.get('/api/hdb/metadata', async (req, res) => {
+  try {
+    const metadata = await fetchHDBDatasetMetadata();
+    res.json(metadata);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Market Data: URA Private Transactions & Rentals
+app.get('/api/private/transactions', async (req, res) => {
+  try {
+    const area = (req.query.area as string) || 'Tampines';
+    const data = await getURAPrivateMarket(area);
+    res.json(data);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Demographics: SingStat
+app.get('/api/demographics', async (req, res) => {
+  try {
+    const area = (req.query.area as string) || 'Tampines';
+    const data = await getDemographicsByArea(area);
+    res.json(data);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Financial: MAS Rates & Mortgage Sensitivity
+app.get('/api/financial/rates', async (req, res) => {
+  try {
+    const rates = await getMASFinancialRates();
+    res.json(rates);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/financial/mortgage-sensitivity', (req, res) => {
+  try {
+    const { loanAmount, tenureYears, baseRatePercent } = req.body;
+    const result = calculateMortgageSensitivity(loanAmount, tenureYears, baseRatePercent);
+    res.json(result);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/financial/rent-vs-buy', (req, res) => {
+  try {
+    const params = req.body;
+    const result = calculateRentVsBuy(params);
+    res.json(result);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Live Environment: Weather & PSI
+app.get('/api/live', async (req, res) => {
+  try {
+    const region = (req.query.region as string) || 'East';
+    const data = await getLiveEnvironment(region);
+    res.json(data);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// AI Reasoning: Parse Natural Language Query
 app.post('/api/parse-query', async (req, res) => {
   try {
-    const { prompt } = req.body;
+    const { prompt, existingQuery } = req.body;
     if (!prompt || typeof prompt !== 'string') {
       return res.status(400).json({ error: 'Prompt is required' });
     }
-
-    const ai = getAiClient();
-    if (!ai) {
-      // Return smart fallback parsing if no API key
-      return res.json(fallbackParseQuery(prompt));
-    }
-
-    const systemInstruction = `You are WhereSG AI, an expert Singapore property intelligence parser.
-Parse the user's real estate requirements into structured parameters for Singapore properties.
-Available workplace targets: 'mbfc' (MBFC / Raffles Place CBD), 'changi' (Changi Business Park), 'onenorth' (One-North / Buona Vista), 'jurong' (Jurong Lake District), 'pdd' (Punggol Digital District), 'woodlands' (Woodlands Regional Centre), 'orchard' (Orchard / Novena).
-Available property types: 'condo', 'hdb', 'landed', 'all'.
-Available intents: 'buy', 'rent'.`;
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.7-flash',
-      contents: `Parse this user query for Singapore property recommendation: "${prompt}"`,
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            intent: { type: Type.STRING, description: "'buy' or 'rent'" },
-            propertyType: { type: Type.STRING, description: "'condo', 'hdb', 'landed', or 'all'" },
-            budgetMax: { type: Type.NUMBER, description: 'Maximum budget in SGD (e.g. 1800000 for $1.8M purchase or 3500 for $3.5k rent)' },
-            budgetMin: { type: Type.NUMBER, description: 'Minimum budget in SGD' },
-            bedrooms: { type: Type.INTEGER, description: 'Minimum number of bedrooms (1, 2, 3, 4, 5)' },
-            familyProfile: {
-              type: Type.OBJECT,
-              properties: {
-                adults: { type: Type.INTEGER },
-                children: { type: Type.INTEGER },
-                description: { type: Type.STRING },
-              },
-              required: ['adults', 'children'],
-            },
-            workplaceIds: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: "Array of matching workplace IDs: 'mbfc', 'changi', 'onenorth', 'jurong', 'pdd', 'woodlands', 'orchard'",
-            },
-            priorities: {
-              type: Type.OBJECT,
-              properties: {
-                mrt: { type: Type.STRING, description: "'high', 'medium', or 'low'" },
-                primarySchool: { type: Type.STRING, description: "'high', 'medium', or 'low'" },
-                schoolMaxDistKm: { type: Type.INTEGER, description: '1 or 2 km' },
-                hawkerFood: { type: Type.STRING, description: "'high', 'medium', or 'low'" },
-                shoppingMall: { type: Type.STRING, description: "'high', 'medium', or 'low'" },
-                parksGreenery: { type: Type.STRING, description: "'high', 'medium', or 'low'" },
-                quietness: { type: Type.STRING, description: "'high', 'medium', or 'low'" },
-                healthcare: { type: Type.STRING, description: "'high', 'medium', or 'low'" },
-              },
-              required: ['mrt', 'primarySchool', 'schoolMaxDistKm', 'hawkerFood', 'shoppingMall', 'parksGreenery', 'quietness', 'healthcare'],
-            },
-          },
-          required: ['intent', 'propertyType', 'budgetMax', 'bedrooms', 'familyProfile', 'workplaceIds', 'priorities'],
-        },
-      },
-    });
-
-    const parsedJson = JSON.parse(response.text?.trim() || '{}');
-    return res.json({
-      rawPrompt: prompt,
-      ...parsedJson,
-    });
-  } catch (error) {
+    const parsed = await parseSearchQueryAI(prompt, existingQuery);
+    res.json(parsed);
+  } catch (error: any) {
     console.error('Error parsing query with Gemini:', error);
-    return res.json(fallbackParseQuery(req.body.prompt || ''));
+    res.status(500).json({ error: error.message });
   }
 });
 
-// Endpoint: Refine existing search criteria through conversational follow-ups
-app.post('/api/refine-query', async (req, res) => {
-  try {
-    const { currentQuery, refinementPrompt } = req.body;
-    if (!refinementPrompt || typeof refinementPrompt !== 'string') {
-      return res.status(400).json({ error: 'Refinement prompt is required' });
-    }
-
-    const ai = getAiClient();
-    if (!ai) {
-      // Basic fallback refinement
-      const updated = { ...currentQuery };
-      const lower = refinementPrompt.toLowerCase();
-      if (lower.includes('cheaper') || lower.includes('lower budget')) {
-        updated.budgetMax = Math.round(updated.budgetMax * 0.85);
-      } else if (lower.includes('increase budget') || lower.includes('higher budget')) {
-        const match = refinementPrompt.match(/\$?(\d+(?:\.\d+)?)\s*(?:m|million)/i);
-        if (match) updated.budgetMax = parseFloat(match[1]) * 1000000;
-        else updated.budgetMax = Math.round(updated.budgetMax * 1.25);
-      }
-      if (lower.includes('rent')) {
-        updated.intent = 'rent';
-        if (updated.budgetMax > 50000) updated.budgetMax = 4200;
-      } else if (lower.includes('buy')) {
-        updated.intent = 'buy';
-        if (updated.budgetMax < 50000) updated.budgetMax = 1800000;
-      }
-      if (lower.includes('commute')) {
-        updated.priorities = { ...updated.priorities, mrt: 'high' };
-      }
-      if (lower.includes('school') || lower.includes('p1')) {
-        updated.priorities = { ...updated.priorities, primarySchool: 'high', schoolMaxDistKm: 1 };
-      }
-      return res.json({
-        updatedQuery: updated,
-        aiExplanation: `Adjusted your criteria based on "${refinementPrompt}".`,
-      });
-    }
-
-    const systemInstruction = `You are WhereSG AI Property Advisor.
-The user wants to refine their existing search parameters using a natural-language follow-up instruction.
-Modify the existing parameters strictly according to their new follow-up request without resetting unchanged fields.
-Return a JSON object containing the updated parameters and a 1-2 sentence conversational explanation.`;
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.7-flash',
-      contents: `Existing Query: ${JSON.stringify(currentQuery)}
-User Follow-up Request: "${refinementPrompt}"
-
-Produce the updated query object and a concise explanation of what changed.`,
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            aiExplanation: { type: Type.STRING, description: '1-2 sentence polite explanation of how the search was updated.' },
-            intent: { type: Type.STRING, description: "'buy' or 'rent'" },
-            propertyType: { type: Type.STRING, description: "'condo', 'hdb', 'landed', or 'all'" },
-            budgetMax: { type: Type.NUMBER },
-            budgetMin: { type: Type.NUMBER },
-            bedrooms: { type: Type.INTEGER },
-            objective: { type: Type.STRING, description: "'p1_application' or 'general'" },
-            priorities: {
-              type: Type.OBJECT,
-              properties: {
-                mrt: { type: Type.STRING },
-                primarySchool: { type: Type.STRING },
-                schoolMaxDistKm: { type: Type.INTEGER },
-                hawkerFood: { type: Type.STRING },
-                shoppingMall: { type: Type.STRING },
-                parksGreenery: { type: Type.STRING },
-                quietness: { type: Type.STRING },
-                healthcare: { type: Type.STRING },
-              },
-            },
-          },
-          required: ['aiExplanation', 'intent', 'propertyType', 'budgetMax', 'bedrooms'],
-        },
-      },
-    });
-
-    const parsedJson = JSON.parse(response.text?.trim() || '{}');
-    const updatedQuery = {
-      ...currentQuery,
-      ...parsedJson,
-      priorities: {
-        ...currentQuery.priorities,
-        ...(parsedJson.priorities || {}),
-      },
-    };
-    delete updatedQuery.aiExplanation;
-
-    return res.json({
-      updatedQuery,
-      aiExplanation: parsedJson.aiExplanation || `Refined recommendations according to "${refinementPrompt}".`,
-    });
-  } catch (error) {
-    console.error('Error refining query:', error);
-    return res.status(500).json({ error: 'Failed to refine search query' });
-  }
-});
-
-// Endpoint: Generate deep AI insights and customized narrative for a neighbourhood
+// AI Reasoning: Generate Grounded Neighbourhood Insights
 app.post('/api/generate-insights', async (req, res) => {
   try {
     const { neighbourhood, query } = req.body;
-    const ai = getAiClient();
-
-    if (!ai) {
-      return res.json({
-        customAdvice: `${neighbourhood.name} is a strong recommendation based on your criteria. Its transport connectivity, schooling options within 1km, and price positioning match your profile effectively.`,
-        keyPros: [
-          `Convenient connectivity with ${neighbourhood.mrtStations?.length || 2} MRT stations`,
-          `Established amenities including ${neighbourhood.shoppingMalls?.join(', ') || 'shopping malls and hawkers'}`,
-          `Strong rental appeal and healthy resale demand in official URA/HDB records`,
-        ],
-        keyConsiderations: [
-          `Peak hour transit rush at major interchange hubs`,
-          `Competitive balloting for popular primary schools within 1km`,
-        ],
-        verdict: `Highly recommended for buyers seeking balance between daily convenience and capital preservation.`,
-      });
-    }
-
-    const promptText = `Provide an expert real estate analysis of Singapore's ${neighbourhood.name} estate for a user with the following criteria:
-- Intent: ${query?.intent || 'buy'}
-- Property Type: ${query?.propertyType || 'condo'}
-- Budget: $${query?.budgetMax?.toLocaleString() || '1,800,000'}
-- Bedrooms: ${query?.bedrooms || 3}+
-- Family Profile: ${query?.familyProfile?.adults || 2} adults, ${query?.familyProfile?.children || 0} children
-- Workplaces: ${query?.workplaces?.map((w: any) => w.label).join(', ') || 'CBD'}
-- Priorities: MRT (${query?.priorities?.mrt}), Schools (${query?.priorities?.primarySchool}), Hawkers (${query?.priorities?.hawkerFood}), Quietness (${query?.priorities?.quietness})
-
-Neighbourhood Info:
-- Tag: ${neighbourhood.tag}
-- Primary Schools: ${neighbourhood.primarySchools?.map((s: any) => `${s.name} (${s.distanceKm}km)`).join(', ')}
-- MRT Stations: ${neighbourhood.mrtStations?.map((m: any) => `${m.name} (${m.lines.join('/')})`).join(', ')}
-- Malls: ${neighbourhood.shoppingMalls?.join(', ')}
-- URA Masterplan: ${neighbourhood.uraMasterPlanHighlights?.join('; ')}
-
-Return a JSON object with structured analysis.`;
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.7-flash',
-      contents: promptText,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            customAdvice: { type: Type.STRING },
-            keyPros: { type: Type.ARRAY, items: { type: Type.STRING } },
-            keyConsiderations: { type: Type.ARRAY, items: { type: Type.STRING } },
-            schoolStrategy: { type: Type.STRING },
-            commuteStrategy: { type: Type.STRING },
-            investmentOutlook: { type: Type.STRING },
-            verdict: { type: Type.STRING },
-          },
-          required: ['customAdvice', 'keyPros', 'keyConsiderations', 'schoolStrategy', 'commuteStrategy', 'investmentOutlook', 'verdict'],
-        },
-      },
-    });
-
-    const result = JSON.parse(response.text?.trim() || '{}');
-    return res.json(result);
-  } catch (error) {
+    const normalized = await normalizeNeighbourhood(neighbourhood);
+    const insights = await generateNeighbourhoodInsightsAI(normalized, query);
+    res.json(insights);
+  } catch (error: any) {
     console.error('Error generating insights:', error);
-    return res.status(500).json({ error: 'Failed to generate insights' });
+    res.status(500).json({ error: error.message });
   }
 });
 
-// Endpoint: Compare 2-4 neighbourhoods head-to-head
+// AI Reasoning: Compare Neighbourhoods
 app.post('/api/compare-neighbourhoods', async (req, res) => {
   try {
     const { neighbourhoods, query } = req.body;
-    const ai = getAiClient();
-
-    const names = neighbourhoods.map((n: any) => n.name).join(', ');
-
-    if (!ai) {
-      return res.json({
-        comparisonSummary: `Comparing ${names}: Each estate presents distinctive strengths in affordability, commute efficiency, and school catchments.`,
-        bestForSchools: neighbourhoods[0]?.name || 'Tampines',
-        bestForCommute: neighbourhoods[1]?.name || 'Queenstown',
-        bestForValue: neighbourhoods[0]?.name || 'Pasir Ris',
-        verdict: `Choose ${neighbourhoods[0]?.name} if your priority is balanced family amenities, or ${neighbourhoods[1]?.name || neighbourhoods[0]?.name} for rapid commute times.`,
-      });
-    }
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.7-flash',
-      contents: `Compare the following Singapore neighbourhoods head-to-head for a user seeking ${query?.propertyType || 'condo'} (${query?.intent || 'buy'}): ${names}. User Budget: $${query?.budgetMax?.toLocaleString()}. Return comparative insights in JSON.`,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            comparisonSummary: { type: Type.STRING },
-            bestForSchools: { type: Type.STRING },
-            bestForCommute: { type: Type.STRING },
-            bestForValue: { type: Type.STRING },
-            verdict: { type: Type.STRING },
-            recommendationBreakdown: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  areaName: { type: Type.STRING },
-                  standoutFeature: { type: Type.STRING },
-                  idealForPersona: { type: Type.STRING },
-                },
-                required: ['areaName', 'standoutFeature', 'idealForPersona'],
-              },
-            },
-          },
-          required: ['comparisonSummary', 'bestForSchools', 'bestForCommute', 'bestForValue', 'verdict'],
-        },
-      },
-    });
-
-    const result = JSON.parse(response.text?.trim() || '{}');
-    return res.json(result);
-  } catch (error) {
+    const normalizedList = await normalizeNeighbourhoodList(neighbourhoods);
+    const comparison = await compareNeighbourhoodsAI(normalizedList, query);
+    res.json(comparison);
+  } catch (error: any) {
     console.error('Error comparing neighbourhoods:', error);
-    return res.status(500).json({ error: 'Failed to compare' });
+    res.status(500).json({ error: error.message });
   }
 });
 
-// Helper for fallback regex parsing
-function fallbackParseQuery(prompt: string) {
-  const lower = prompt.toLowerCase();
-  const isRent = lower.includes('rent') || lower.includes('rental') || lower.includes('/mo') || lower.includes('per month');
-  const isHdb = lower.includes('hdb') || lower.includes('bto') || lower.includes('flat');
-  const isLanded = lower.includes('landed') || lower.includes('terrace') || lower.includes('semi-d') || lower.includes('bungalow');
-  const propertyType = isLanded ? 'landed' : (isHdb ? 'hdb' : 'condo');
-
-  let budgetMax = isRent ? 3500 : 1800000;
-  // Match $1.8m, 1.8m, $3k, 3000, etc.
-  const millionMatch = prompt.match(/\$?(\d+(?:\.\d+)?)\s*(?:m|million)/i);
-  if (millionMatch) {
-    budgetMax = parseFloat(millionMatch[1]) * 1000000;
-  } else {
-    const kMatch = prompt.match(/\$?(\d+(?:\.\d+)?)\s*(?:k|thousand)/i);
-    if (kMatch) {
-      budgetMax = parseFloat(kMatch[1]) * 1000;
-    }
+// Recommendations Engine: Compute with normalized live data
+app.post('/api/recommendations', async (req, res) => {
+  try {
+    const query: SearchQuery = req.body.query;
+    const normalizedNeighbourhoods = await normalizeNeighbourhoodList(SINGAPORE_NEIGHBOURHOODS);
+    const scores = calculateNeighbourhoodScores(normalizedNeighbourhoods, query);
+    res.json({ scores, total: scores.length });
+  } catch (e: any) {
+    console.error('Error calculating recommendations:', e);
+    res.status(500).json({ error: e.message });
   }
-
-  let bedrooms = 3;
-  const bedMatch = prompt.match(/(\d+)\s*(?:-| )*(?:bed|bedroom|br|room)/i);
-  if (bedMatch) {
-    bedrooms = parseInt(bedMatch[1], 10);
-  }
-
-  const workplaces = [];
-  if (lower.includes('mbfc') || lower.includes('cbd') || lower.includes('raffles') || lower.includes('marina bay') || lower.includes('shenton')) {
-    workplaces.push('mbfc');
-  }
-  if (lower.includes('changi') || lower.includes('expo') || lower.includes('airport')) {
-    workplaces.push('changi');
-  }
-  if (lower.includes('one-north') || lower.includes('buona vista') || lower.includes('nus') || lower.includes('science park')) {
-    workplaces.push('onenorth');
-  }
-  if (lower.includes('jurong') || lower.includes('tuas')) {
-    workplaces.push('jurong');
-  }
-  if (lower.includes('punggol') || lower.includes('pdd')) {
-    workplaces.push('pdd');
-  }
-  if (workplaces.length === 0) {
-    workplaces.push('mbfc');
-  }
-
-  const hasKids = lower.includes('kid') || lower.includes('children') || lower.includes('child') || lower.includes('school') || lower.includes('family');
-
-  return {
-    rawPrompt: prompt,
-    intent: isRent ? 'rent' : 'buy',
-    propertyType,
-    budgetMax,
-    budgetMin: budgetMax * 0.6,
-    bedrooms,
-    familyProfile: {
-      adults: lower.includes('single') ? 1 : 2,
-      children: hasKids ? 2 : 0,
-      description: hasKids ? 'Family with children' : 'Working professional couple / single',
-    },
-    workplaceIds: workplaces,
-    priorities: {
-      mrt: lower.includes('mrt') || lower.includes('transit') || lower.includes('train') ? 'high' : 'medium',
-      primarySchool: hasKids || lower.includes('school') ? 'high' : 'medium',
-      schoolMaxDistKm: lower.includes('2km') ? 2 : 1,
-      hawkerFood: lower.includes('hawker') || lower.includes('food') ? 'high' : 'medium',
-      shoppingMall: lower.includes('mall') || lower.includes('shopping') ? 'high' : 'medium',
-      parksGreenery: lower.includes('park') || lower.includes('nature') || lower.includes('green') ? 'high' : 'medium',
-      quietness: lower.includes('quiet') || lower.includes('peaceful') || lower.includes('retiree') ? 'high' : 'medium',
-      healthcare: lower.includes('health') || lower.includes('hospital') || lower.includes('clinic') || lower.includes('retiree') ? 'high' : 'medium',
-    },
-  };
-}
+});
 
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
@@ -425,7 +271,7 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (req, res) => {
+    app.get('*all', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

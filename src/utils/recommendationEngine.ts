@@ -23,9 +23,31 @@ const PRIORITY_WEIGHTS: Record<string, number> = {
 };
 
 export function calculateNeighbourhoodScores(
-  query: SearchQuery,
-  neighbourhoods: Neighbourhood[] = SINGAPORE_NEIGHBOURHOODS
+  arg1: SearchQuery | Neighbourhood[],
+  arg2?: SearchQuery | Neighbourhood[]
 ): NeighbourhoodScore[] {
+  let query: SearchQuery;
+  let neighbourhoods: Neighbourhood[];
+
+  if (Array.isArray(arg1)) {
+    neighbourhoods = arg1;
+    query = (arg2 as SearchQuery) || {
+      objective: 'general',
+      rawPrompt: '',
+      intent: 'buy',
+      propertyType: 'condo',
+      propertySubtype: 'resale',
+      budgetMax: 2000000,
+      bedrooms: 3,
+      familyProfile: { adults: 2, children: 1 },
+      workplaces: [{ id: 'mbfc', name: 'Marina Bay', label: 'MBFC', targetMinutes: 40 }],
+      priorities: { mrt: 'high', primarySchool: 'high', schoolMaxDistKm: 1, hawkerFood: 'medium', shoppingMall: 'medium', parksGreenery: 'medium', quietness: 'medium', healthcare: 'low' },
+    };
+  } else {
+    query = arg1;
+    neighbourhoods = (arg2 as Neighbourhood[]) || SINGAPORE_NEIGHBOURHOODS;
+  }
+
   const isP1Objective = query.objective === 'p1_application';
   const familyP1 = query.familyP1Profile;
 

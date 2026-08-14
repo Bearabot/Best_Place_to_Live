@@ -87,11 +87,58 @@ export interface FamilyP1Profile {
   customWeights?: SchoolOpportunityWeights;
 }
 
+export type DataState = 'LIVE' | 'CACHED' | 'STATIC_FALLBACK';
+
+export interface DataProvenance {
+  source: string; // e.g. 'OneMap', 'LTA DataMall', 'URA Space', 'data.gov.sg (HDB)', 'SingStat', 'MAS', 'Real-time SG', 'Google Gemini'
+  sourceUrl?: string;
+  retrievedAt: string; // ISO string
+  dataPeriod?: string; // e.g. '2026 Q2', 'Live Real-Time', 'Aug 2026'
+  isLive: boolean;
+  isEstimated: boolean;
+  confidence: 'high' | 'moderate' | 'indicative';
+}
+
+export interface HardConstraints {
+  budgetMax?: number;
+  budgetMin?: number;
+  bedroomsMin?: number;
+  commuteMaxMinutes?: number;
+  schoolDistanceMaxKm?: number;
+  propertyType?: PropertyType;
+  mrtMaxWalkMinutes?: number;
+  minimumFloorArea?: number;
+}
+
+export interface SoftPreferences {
+  mrt?: PriorityLevel;
+  primarySchool?: PriorityLevel;
+  schoolDistancePriority?: PriorityLevel;
+  minimumSchoolsWithin1km?: number;
+  minimumSchoolsWithin2km?: number;
+  preferredPrimarySchools?: string[];
+  p1Importance?: P1ImportanceLevel;
+  p1RegistrationYear?: number;
+  hawkerFood?: PriorityLevel;
+  shoppingMall?: PriorityLevel;
+  parksGreenery?: PriorityLevel;
+  quietness?: PriorityLevel;
+  healthcare?: PriorityLevel;
+  investmentPriority?: PriorityLevel;
+  rentalYieldPriority?: PriorityLevel;
+  futureDevelopmentPriority?: PriorityLevel;
+  tenurePreference?: 'freehold' | 'leasehold_99' | 'any';
+  newLaunchPreference?: boolean;
+}
+
 export interface WorkplaceTarget {
   id: string;
   name: string;
   label: string;
   targetMinutes: number;
+  latitude?: number;
+  longitude?: number;
+  address?: string;
 }
 
 export interface SearchQuery {
@@ -120,6 +167,8 @@ export interface SearchQuery {
     quietness: PriorityLevel;
     healthcare: PriorityLevel;
   };
+  hardConstraints?: HardConstraints;
+  softPreferences?: SoftPreferences;
 }
 
 export interface POI {
@@ -128,10 +177,14 @@ export interface POI {
   type: 'mrt' | 'school' | 'hawker' | 'mall' | 'park' | 'hospital' | 'property';
   x: number; // SVG map coordinate 0-1000
   y: number; // SVG map coordinate 0-700
+  latitude?: number;
+  longitude?: number;
+  postalCode?: string;
   details?: string;
   badge?: string;
   lines?: string[];
   ranking?: string;
+  provenance?: DataProvenance;
 }
 
 export interface DevelopmentProperty {
@@ -155,9 +208,27 @@ export interface DevelopmentProperty {
   bedrooms?: number;
   sqft?: number;
   address?: string;
+  postalCode?: string;
+  latitude?: number;
+  longitude?: number;
   description?: string;
   distanceToMrtWalkMin?: number;
   distanceToSchoolKm?: number;
+  
+  // Enriched Live Market & Property Dimensions
+  dataSources?: Record<string, DataProvenance>;
+  dataUpdatedAt?: string;
+  medianTransactionPrice?: number;
+  medianTransactionPSF?: number;
+  transactionCount?: number;
+  transactionTrend?: 'Rising' | 'Stable' | 'Softening';
+  medianRental?: number;
+  rentalPSF?: number;
+  rentalTrend?: 'Rising' | 'Stable' | 'Softening';
+  relativeValueScore?: number; // 0 - 100
+  planningScore?: number; // 0 - 100
+  futureDevelopmentScore?: number; // 0 - 100
+  supplyPipelineScore?: number; // 0 - 100
   
   // Enriched P1 Property Dimensions
   primarySchoolsWithin1km?: string[];
@@ -166,13 +237,25 @@ export interface DevelopmentProperty {
   nearestPrimarySchool?: string;
   nearestPrimarySchoolDistance?: number;
   nearestPrimarySchoolMOEDistanceCategory?: MOEDistanceTier;
+  officialMOEDistanceCategory?: MOEDistanceTier | 'Estimated';
   primarySchoolDistanceConfidence?: 'High (Safely within boundary)' | 'Moderate (Near boundary - verify OneMap)';
   primarySchoolCompetitiveness?: CompetitivenessLevel;
   primarySchoolOpportunityScore?: number;
+  schoolOpportunityScore?: number;
+  schoolCompetitivenessScore?: number;
   schoolsWithHistoricalBalloting?: string[];
   schoolsWithoutHistoricalBalloting?: string[];
   p1AdmissionRisk?: 'Low Risk' | 'Moderate' | 'High Competition';
   p1BoundaryRisk?: 'None' | 'Within ~100m of 1km boundary' | 'Within ~100m of 2km boundary';
+
+  // Live Transport & Commute
+  nearestMRT?: string;
+  nearestMRTDistance?: number;
+  nearestMRTWalkMinutes?: number;
+  nearbyMRTCount?: number;
+  nearbyBusStops?: { code: string; name: string; distanceMeters: number; nextBusTime?: string }[];
+  transportConnectivityScore?: number;
+  commuteDetails?: { [workplaceId: string]: CommuteDetail };
 }
 
 export type Property = DevelopmentProperty;
@@ -211,6 +294,69 @@ export interface VideoReview {
   duration: string;
 }
 
+export interface DemographicRecord {
+  planningArea: string;
+  totalPopulation: number;
+  medianAge: number;
+  populationDensityPerSqKm: number;
+  householdCount: number;
+  medianMonthlyHouseholdIncome: number;
+  residentShareSingaporeCitizen: number; // percentage
+  hdbResidentShare: number; // percentage
+  condoResidentShare: number; // percentage
+  landedResidentShare: number; // percentage
+  provenance: DataProvenance;
+}
+
+export interface FinancialRateRecord {
+  soraRate3M: number;
+  soraRate1M: number;
+  fixedRate3Y: number;
+  floatingRateSpread: number;
+  currentBenchmarkRate: number;
+  stressTestRate: number;
+  effectiveDate: string;
+  provenance: DataProvenance;
+}
+
+export interface LiveEnvironmentRecord {
+  psi24Hr: number;
+  psiStatus: 'Good' | 'Moderate' | 'Unhealthy';
+  pm25: number;
+  weatherForecast2Hr: string; // e.g. 'Partly Cloudy'
+  temperatureCelsius: number;
+  rainfallMm: number;
+  nearbyCarparks: { name: string; lotsAvailable: number; totalLots: number; category: string }[];
+  lastUpdated: string;
+  provenance: DataProvenance;
+}
+
+export interface PlanningRecord {
+  planningArea: string;
+  masterPlanZoning: string[];
+  upcomingMrtLines: string[];
+  btoSupplyPipelineCount: number;
+  commercialGrowthHubs: string[];
+  growthCatalysts: string[];
+  planningScore: number;
+  provenance: DataProvenance;
+}
+
+export interface RelativeValueComparison {
+  projectOrArea: string;
+  propertyType: string;
+  candidatePrice: number;
+  candidatePSF: number;
+  districtMedianPrice: number;
+  districtMedianPSF: number;
+  priceDifferencePercent: number; // e.g. -4.9%
+  transactionVolumeLast12M: number;
+  sampleSize: number;
+  relativeValueScore: number; // 0 - 100
+  label: 'Underpriced / Strong Value' | 'Fair Market Value' | 'Premium / High Tier';
+  provenance: DataProvenance;
+}
+
 export interface Neighbourhood {
   id: string;
   name: string;
@@ -219,6 +365,11 @@ export interface Neighbourhood {
   summary: string;
   boundsSvg: string; // SVG path or polygon points
   centerSvg: { x: number; y: number };
+  latitude?: number;
+  longitude?: number;
+  postalCode?: string;
+  
+  // Live & Normalised Market Benchmarks
   medianCondoPrice3BR: number;
   avgCondoPSF: number;
   rentalCondo3BRMonthly: number;
@@ -226,9 +377,25 @@ export interface Neighbourhood {
   avgHDBPSF: number;
   rentalHDB4RoomMonthly: number;
   supplyPipeline: 'Low' | 'Moderate' | 'High';
-  mrtStations: { name: string; lines: string[]; distanceWalkMin?: number }[];
+  
+  // Analytical Scores & Data Provenance
+  relativeValueScore?: number;
+  planningScore?: number;
+  futureDevelopmentScore?: number;
+  demographicsScore?: number;
+  liveEnvironmentScore?: number;
+  dataSources?: Record<string, DataProvenance>;
+  dataUpdatedAt?: string;
+  dataState?: DataState;
+  
+  demographics?: DemographicRecord;
+  liveEnvironment?: LiveEnvironmentRecord;
+  planningData?: PlanningRecord;
+  relativeValue?: RelativeValueComparison;
+
+  mrtStations: { name: string; lines: string[]; distanceWalkMin?: number; latitude?: number; longitude?: number }[];
   primarySchools: PrimarySchoolDetail[];
-  hawkerCentres: { name: string; famousStalls: string[] }[];
+  hawkerCentres: { name: string; famousStalls: string[]; latitude?: number; longitude?: number }[];
   shoppingMalls: string[];
   parksAndGreenery: string[];
   healthcareFacilities: string[];
