@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { X, Search, Sparkles, Sliders, DollarSign, Bed, Users, MapPin, Check } from 'lucide-react';
-import { SearchQuery, WorkplaceTarget } from '../types';
+import { X, Search, Sparkles, Sliders, DollarSign, Bed, Users, MapPin, Check, GraduationCap, Compass } from 'lucide-react';
+import { SearchQuery, WorkplaceTarget, UserObjective } from '../types';
 import { SINGAPORE_WORKPLACES } from '../data/singaporeData';
 
 interface SearchFiltersModalProps {
@@ -75,6 +75,50 @@ export const SearchFiltersModal: React.FC<SearchFiltersModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleApply} className="p-6 overflow-y-auto space-y-6 text-sm">
+          {/* User Objective Switch */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+              Primary Objective
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, objective: 'p1_application', priorities: { ...formData.priorities, primarySchool: 'high', schoolMaxDistKm: 1 } })}
+                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                  formData.objective === 'p1_application'
+                    ? 'bg-blue-50/70 border-blue-600 ring-2 ring-blue-500/20 text-[#0F172A]'
+                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-600'
+                }`}
+              >
+                <div className={`p-2 rounded-xl shrink-0 ${formData.objective === 'p1_application' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  <GraduationCap className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="font-bold text-xs text-[#0F172A] mb-0.5">1) Acing P1 Application</div>
+                  <div className="text-[11px] text-slate-500 leading-tight">Priority on 1km home-school MOE Phase 2C priority & safe balloting.</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, objective: 'general' })}
+                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                  formData.objective === 'general'
+                    ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-slate-800/20'
+                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-600'
+                }`}
+              >
+                <div className={`p-2 rounded-xl shrink-0 ${formData.objective === 'general' ? 'bg-white text-slate-900' : 'bg-slate-100 text-slate-600'}`}>
+                  <Compass className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className={`font-bold text-xs mb-0.5 ${formData.objective === 'general' ? 'text-white' : 'text-[#0F172A]'}`}>2) General Buyer / Renter</div>
+                  <div className={`text-[11px] leading-tight ${formData.objective === 'general' ? 'text-slate-300' : 'text-slate-500'}`}>Balanced commute, budget affordability, transit and amenities.</div>
+                </div>
+              </button>
+            </div>
+          </div>
+
           {/* Intent & Property Type */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

@@ -23,6 +23,10 @@ import {
   ThumbsUp,
   MapPin,
   FileSpreadsheet,
+  GraduationCap,
+  ShieldCheck,
+  AlertTriangle,
+  Info,
 } from 'lucide-react';
 import { Neighbourhood, NeighbourhoodScore, SearchQuery, CommuteDetail } from '../types';
 
@@ -35,6 +39,7 @@ interface NeighbourhoodDetailTabsProps {
   onToggleCompare: () => void;
   onOpenProperties: () => void;
   onOpenExportReport: () => void;
+  onOpenRentVsBuy?: () => void;
 }
 
 export const NeighbourhoodDetailTabs: React.FC<NeighbourhoodDetailTabsProps> = ({
@@ -46,13 +51,33 @@ export const NeighbourhoodDetailTabs: React.FC<NeighbourhoodDetailTabsProps> = (
   onToggleCompare,
   onOpenProperties,
   onOpenExportReport,
+  onOpenRentVsBuy,
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'transport' | 'schools' | 'amenities' | 'lifestyle' | 'market' | 'insights'>('overview');
+  const isP1Objective = query.objective === 'p1_application';
+  const [activeTab, setActiveTab] = useState<'overview' | 'p1_strategy' | 'transport' | 'schools' | 'amenities' | 'lifestyle' | 'market' | 'insights'>('overview');
 
-  const { neighbourhood: n, breakdown, keyHighlights, aiReasoning, overallScore, matchGrade } = scoreItem;
+  const {
+    neighbourhood: n,
+    breakdown,
+    keyHighlights,
+    aiReasoning,
+    overallScore,
+    matchGrade,
+    p1Analysis,
+    valueScore,
+    accessibilityScore,
+    lifestyleScore,
+    investmentScore,
+    rentalValueScore,
+    whyItMatches,
+    potentialDrawbacks,
+    whyItRanksComparison,
+    rank,
+  } = scoreItem;
 
   const tabs = [
     { id: 'overview', label: 'Overview' },
+    ...(p1Analysis ? [{ id: 'p1_strategy' as const, label: '🎓 P1 Strategy' }] : []),
     { id: 'transport', label: 'Transport' },
     { id: 'schools', label: 'Schools' },
     { id: 'amenities', label: 'Amenities' },
@@ -138,6 +163,101 @@ export const NeighbourhoodDetailTabs: React.FC<NeighbourhoodDetailTabsProps> = (
         {/* 1. OVERVIEW TAB */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
+            
+            {/* Top Dimension Sub-Scores Summary Banner */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3.5 rounded-2xl bg-blue-50/80 border border-blue-100">
+                <span className="text-[11px] font-semibold text-blue-700 block mb-0.5">Value Score</span>
+                <div className="text-xl font-extrabold text-[#0F172A] font-mono">
+                  {valueScore || 80}<span className="text-xs font-normal text-slate-400">/100</span>
+                </div>
+                <span className="text-[10px] text-slate-500 block mt-0.5">Price vs District PSF</span>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <span className="text-[11px] font-semibold text-slate-600 block mb-0.5">Accessibility</span>
+                <div className="text-xl font-extrabold text-[#0F172A] font-mono">
+                  {accessibilityScore || 85}<span className="text-xs font-normal text-slate-400">/100</span>
+                </div>
+                <span className="text-[10px] text-slate-500 block mt-0.5">LTA MRT Walk & Lines</span>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <span className="text-[11px] font-semibold text-slate-600 block mb-0.5">Lifestyle Score</span>
+                <div className="text-xl font-extrabold text-[#0F172A] font-mono">
+                  {lifestyleScore || 82}<span className="text-xs font-normal text-slate-400">/100</span>
+                </div>
+                <span className="text-[10px] text-slate-500 block mt-0.5">Hawkers, Malls & Parks</span>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-100">
+                <span className="text-[11px] font-semibold text-emerald-800 block mb-0.5">
+                  {query.intent === 'buy' ? 'Investment Score' : 'Rental Yield'}
+                </span>
+                <div className="text-xl font-extrabold text-emerald-900 font-mono">
+                  {query.intent === 'buy' ? investmentScore || 84 : rentalValueScore || 86}<span className="text-xs font-normal text-slate-400">/100</span>
+                </div>
+                <span className="text-[10px] text-slate-500 block mt-0.5">Master Plan & Yield</span>
+              </div>
+            </div>
+
+            {/* Why it matches vs Potential Drawbacks Decision Support Panels */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Why it matches you */}
+              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs">
+                    ✓
+                  </div>
+                  <h3 className="text-xs font-bold text-[#0F172A] uppercase tracking-wider">
+                    Why it matches you
+                  </h3>
+                </div>
+                <ul className="space-y-2 text-xs text-slate-700 leading-relaxed">
+                  {(whyItMatches && whyItMatches.length > 0 ? whyItMatches : keyHighlights.slice(0, 4)).map((matchReason, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span className="text-emerald-600 font-bold mt-0.5">•</span>
+                      <span>{matchReason}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Potential drawbacks / Watch-outs */}
+              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-xs">
+                    !
+                  </div>
+                  <h3 className="text-xs font-bold text-[#0F172A] uppercase tracking-wider">
+                    Potential drawbacks / Watch-outs
+                  </h3>
+                </div>
+                <ul className="space-y-2 text-xs text-slate-700 leading-relaxed">
+                  {(potentialDrawbacks && potentialDrawbacks.length > 0 ? potentialDrawbacks : [
+                    `Higher pedestrian rush at central interchange during peak commute hours.`,
+                    `Resale stock requires checking individual block lease commencement years.`,
+                  ]).map((drawback, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span className="text-amber-600 font-bold mt-0.5">•</span>
+                      <span>{drawback}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            {/* Ranking Position Rationale */}
+            {whyItRanksComparison && (
+              <div className="p-4 rounded-2xl bg-blue-50/50 border border-blue-100 text-xs text-blue-950 flex items-start gap-2.5">
+                <Sparkles className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="font-semibold block mb-0.5">Ranking Position Rationale:</strong>
+                  <span>{whyItRanksComparison}</span>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
               {/* Score Breakdown (Col 1) */}
               <div className="md:col-span-4 space-y-3">
@@ -215,18 +335,84 @@ export const NeighbourhoodDetailTabs: React.FC<NeighbourhoodDetailTabsProps> = (
                       </span>
                     </div>
 
-                    <button
-                      id="view-properties-snapshot-btn"
-                      onClick={onOpenProperties}
-                      className="w-full mt-2 py-2.5 px-3 bg-white hover:bg-slate-50 text-[#0F172A] font-semibold text-xs rounded-xl border border-slate-200 transition-colors shadow-2xs cursor-pointer flex items-center justify-center gap-1.5"
-                    >
-                      <Building className="w-3.5 h-3.5 text-blue-600" />
-                      <span>View Properties ({n.properties.length})</span>
-                    </button>
+                    <div className="pt-3 border-t border-slate-200 space-y-2">
+                      <button
+                        id="view-properties-snapshot-btn"
+                        onClick={onOpenProperties}
+                        className="w-full py-2.5 px-3 bg-white hover:bg-slate-50 text-[#0F172A] font-semibold text-xs rounded-xl border border-slate-200 transition-colors shadow-2xs cursor-pointer flex items-center justify-center gap-1.5"
+                      >
+                        <Building className="w-3.5 h-3.5 text-blue-600" />
+                        <span>View Properties ({n.properties.length})</span>
+                      </button>
+
+                      {onOpenRentVsBuy && (
+                        <button
+                          id="open-rent-vs-buy-from-snapshot"
+                          onClick={onOpenRentVsBuy}
+                          className="w-full py-2 px-3 bg-blue-50 hover:bg-blue-100/80 text-blue-700 font-bold text-xs rounded-xl border border-blue-200 transition-colors shadow-2xs cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <span>Rent vs Buy Calculator</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
+
+            {/* P1 Objective Strategic Banner in Overview */}
+            {p1Analysis && (
+              <div className="bg-gradient-to-r from-blue-50/90 to-slate-50 border border-blue-200/80 rounded-2xl p-5 shadow-2xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center">
+                      <GraduationCap className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-[#0F172A]">P1 Registration Strategy: {n.name}</h4>
+                      <p className="text-xs text-slate-500">1km Catchment & Balloting Risk Analysis</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`px-2.5 py-1 rounded-lg text-xs font-bold font-mono ${
+                      p1Analysis.ballotingRiskLevel === 'Low Risk'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : p1Analysis.ballotingRiskLevel === 'High Competition'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-blue-100 text-blue-800'
+                    }`}>
+                      {p1Analysis.ballotingRiskLevel}
+                    </span>
+                    <button
+                      onClick={() => setActiveTab('p1_strategy')}
+                      className="text-xs font-bold text-blue-600 hover:text-blue-700 bg-white border border-blue-200 px-3 py-1 rounded-lg shadow-2xs cursor-pointer"
+                    >
+                      View Strategy Plan &rarr;
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="p-3 bg-white rounded-xl border border-slate-200/80">
+                    <span className="text-slate-400 block font-medium">1km Schools Count</span>
+                    <span className="text-base font-extrabold text-blue-600 font-mono">
+                      {p1Analysis.schoolsWithin1KmCount} Primary Schools
+                    </span>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-slate-200/80">
+                    <span className="text-slate-400 block font-medium">Top Tier / SAP Schools</span>
+                    <span className="text-base font-extrabold text-[#0F172A] font-mono">
+                      {p1Analysis.topSchoolCount} High-Demand
+                    </span>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-slate-200/80">
+                    <span className="text-slate-400 block font-medium">Phase 2C Safety</span>
+                    <span className="text-xs font-bold text-slate-800 leading-snug">
+                      {p1Analysis.phase2CAdvice}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Why [Area] is a great match AI Reasoning Box */}
             <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs">
@@ -250,6 +436,263 @@ export const NeighbourhoodDetailTabs: React.FC<NeighbourhoodDetailTabsProps> = (
                 <Download className="w-3.5 h-3.5" />
                 <span>Export Detailed Report</span>
               </button>
+            </div>
+          </div>
+        )}
+
+        {/* P1 STRATEGY TAB */}
+        {activeTab === 'p1_strategy' && p1Analysis && (
+          <div className="space-y-6">
+            {/* Header Strategy Banner */}
+            <div className="bg-gradient-to-r from-blue-900 to-indigo-950 p-6 rounded-2xl text-white shadow-sm border border-blue-800">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 text-blue-300 text-xs font-semibold uppercase tracking-wider">
+                    <GraduationCap className="w-4 h-4" />
+                    <span>MOE Primary 1 Admission Intelligence &bull; {n.name}</span>
+                  </div>
+                  <h3 className="text-xl font-extrabold tracking-tight text-white">
+                    P1 Admission Opportunity Score: <span className="text-blue-300 font-mono">{p1Analysis.primarySchoolOpportunityScore}/100</span>
+                  </h3>
+                  <p className="text-xs text-blue-100/80 max-w-2xl leading-relaxed">
+                    Under Singapore MOE registration rules, applicants living <strong>within 1km</strong> obtain highest distance priority during balloting phases (Phase 2A, 2B, 2C).
+                  </p>
+                </div>
+
+                <div className="flex flex-row md:flex-col items-center md:items-end justify-between gap-2 shrink-0">
+                  <span className={`px-3 py-1 rounded-xl text-xs font-bold font-mono border ${
+                    p1Analysis.ballotingRiskLevel === 'Low Risk'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                      : p1Analysis.ballotingRiskLevel === 'High Competition'
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                      : 'bg-blue-500/20 text-blue-200 border-blue-400/40'
+                  }`}>
+                    {p1Analysis.ballotingRiskLevel}
+                  </span>
+                  <span className="text-[11px] text-blue-200/80">
+                    {p1Analysis.tier1SchoolsWithin1km.length} School(s) &le; 1km MOE zone
+                  </span>
+                </div>
+              </div>
+
+              {/* Family Property Score Progress Bars */}
+              <div className="mt-5 pt-4 border-t border-blue-800/80 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="bg-white/10 backdrop-blur-xs p-2.5 rounded-xl border border-white/10">
+                  <span className="text-blue-200 text-[11px] block">P1 Opportunity</span>
+                  <span className="font-mono font-bold text-sm text-white">{p1Analysis.primarySchoolOpportunityScore}/100</span>
+                </div>
+                <div className="bg-white/10 backdrop-blur-xs p-2.5 rounded-xl border border-white/10">
+                  <span className="text-blue-200 text-[11px] block">Transit / MRT</span>
+                  <span className="font-mono font-bold text-sm text-white">{breakdown.transport}/100</span>
+                </div>
+                <div className="bg-white/10 backdrop-blur-xs p-2.5 rounded-xl border border-white/10">
+                  <span className="text-blue-200 text-[11px] block">Property Value</span>
+                  <span className="font-mono font-bold text-sm text-white">{breakdown.affordability}/100</span>
+                </div>
+                <div className="bg-white/10 backdrop-blur-xs p-2.5 rounded-xl border border-white/10">
+                  <span className="text-blue-200 text-[11px] block">Work Commute</span>
+                  <span className="font-mono font-bold text-sm text-white">{breakdown.commute}/100</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Strategic Tactical Breakdown Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-5 bg-white rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+                <div className="flex items-center gap-2 text-blue-600 font-bold text-xs uppercase tracking-wider">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Phase 2C Admission Strategy</span>
+                </div>
+                <h4 className="text-sm font-bold text-[#0F172A]">Tactical Application Route</h4>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {p1Analysis.recommendedStrategy}
+                </p>
+                <div className="pt-3 border-t border-slate-100 text-xs space-y-1.5">
+                  <div className="font-semibold text-slate-700">Why this works for your family:</div>
+                  <ul className="space-y-1 text-slate-600 text-xs">
+                    {p1Analysis.whyThisWorksForFamily.map((reason, idx) => (
+                      <li key={idx} className="flex items-start gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <div className="p-5 bg-white rounded-2xl border border-slate-200 shadow-2xs space-y-3 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-2 text-amber-600 font-bold text-xs uppercase tracking-wider">
+                    <AlertTriangle className="w-4 h-4" />
+                    <span>Balloting & Competition Assessment</span>
+                  </div>
+                  <h4 className="text-sm font-bold text-[#0F172A] mt-2">Primary Risk Factor</h4>
+                  <p className="text-xs text-slate-600 leading-relaxed mt-1">
+                    {p1Analysis.mainP1Risk}
+                  </p>
+                  
+                  {p1Analysis.boundaryRiskWarnings.length > 0 && (
+                    <div className="mt-3 p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 space-y-1">
+                      <div className="font-bold flex items-center gap-1.5 text-amber-800">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span>Boundary Proximity Warnings:</span>
+                      </div>
+                      {p1Analysis.boundaryRiskWarnings.map((warn, i) => (
+                        <p key={i} className="text-[11px] text-amber-800 leading-tight">&bull; {warn}</p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-500 flex items-center gap-1.5">
+                  <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>Always check the exact block via Singapore OneMap SchoolQuery before committing.</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Trade-Off Analysis Card */}
+            {p1Analysis.tradeOffAnalysis && (
+              <div className="p-5 bg-[#F8FAFC] rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <GitCompare className="w-4 h-4 text-indigo-600" />
+                    <h4 className="text-sm font-bold text-[#0F172A]">Trade-Off Analysis: School Catchment vs. Property Realities</h4>
+                  </div>
+                  <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-lg border border-indigo-100">
+                    Decision Matrix
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {p1Analysis.tradeOffAnalysis.narrative}
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-xs">
+                  <div className="p-2.5 bg-white rounded-xl border border-slate-200 text-center">
+                    <span className="text-slate-400 text-[10px] block font-medium">School Proximity</span>
+                    <span className="font-mono font-bold text-blue-600">{p1Analysis.tradeOffAnalysis.schoolProximityScore}/100</span>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-xl border border-slate-200 text-center">
+                    <span className="text-slate-400 text-[10px] block font-medium">Admission Probability</span>
+                    <span className="font-mono font-bold text-emerald-600">{p1Analysis.tradeOffAnalysis.schoolOpportunityScore}/100</span>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-xl border border-slate-200 text-center">
+                    <span className="text-slate-400 text-[10px] block font-medium">Value for Money</span>
+                    <span className="font-mono font-bold text-slate-700">{p1Analysis.tradeOffAnalysis.propertyValueScore}/100</span>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-xl border border-slate-200 text-center">
+                    <span className="text-slate-400 text-[10px] block font-medium">Transit & Commute</span>
+                    <span className="font-mono font-bold text-indigo-600">{p1Analysis.tradeOffAnalysis.commuteScore}/100</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* MOE Home-School Distance Catchment Tiers */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
+                  <School className="w-4 h-4 text-blue-600" />
+                  <span>Catchment Schools by MOE Distance Category</span>
+                </h3>
+                <span className="text-xs text-slate-400 font-mono">
+                  {n.primarySchools.length} Total Nearby Schools
+                </span>
+              </div>
+
+              {/* Tier 1: Within 1km */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                  <span>Tier 1: Within 1 km (Top Priority in Phase 2A, 2B, 2C) &bull; {p1Analysis.tier1SchoolsWithin1km.length} Schools</span>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {p1Analysis.tier1SchoolsWithin1km.map((sch) => (
+                    <div key={sch.name} className="p-4 rounded-2xl border border-emerald-200 bg-white shadow-2xs space-y-2.5">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <h4 className="text-xs font-bold text-[#0F172A]">{sch.name}</h4>
+                            {sch.sapStatus && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-blue-100 text-blue-800">SAP</span>
+                            )}
+                            {sch.gepStatus && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-purple-100 text-purple-800">GEP</span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-slate-500">{sch.schoolType} &bull; {sch.affiliatedSecondary || 'No direct secondary affiliation'}</span>
+                        </div>
+                        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-600 text-white">
+                          {sch.distanceKm} km
+                        </span>
+                      </div>
+
+                      {/* Multi-Year Balloting History Table */}
+                      <div className="pt-2 border-t border-slate-100">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                          Recent MOE Phase 2C Balloting Trend:
+                        </span>
+                        <div className="space-y-1">
+                          {sch.recentBallotingHistory.map((hist) => (
+                            <div key={hist.year} className="flex items-center justify-between text-[11px] py-0.5 px-2 bg-slate-50 rounded-lg">
+                              <span className="font-mono font-semibold text-slate-700">{hist.year} P1 Exercise</span>
+                              <span className={`font-medium ${hist.ballotingOccurred ? 'text-amber-700' : 'text-emerald-700'}`}>
+                                {hist.ballotingDetails}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                        <span className="text-slate-500">Distance Category:</span>
+                        <span className="font-bold text-emerald-700">Within 1 km (Top Tier)</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Tier 2: 1km to 2km */}
+              {p1Analysis.tier2Schools1to2km.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-blue-800 bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-200">
+                    <School className="w-4 h-4 text-blue-600" />
+                    <span>Tier 2: 1 km – 2 km (Secondary Priority in Phase 2C) &bull; {p1Analysis.tier2Schools1to2km.length} Schools</span>
+                  </div>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {p1Analysis.tier2Schools1to2km.map((sch) => (
+                      <div key={sch.name} className="p-3.5 rounded-2xl border border-slate-200 bg-white shadow-2xs space-y-2">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <h4 className="text-xs font-bold text-[#0F172A]">{sch.name}</h4>
+                            <span className="text-[11px] text-slate-500">{sch.schoolType}</span>
+                          </div>
+                          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                            {sch.distanceKm} km
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 flex justify-between">
+                          <span>Competitiveness: {sch.historicalCompetitiveness}</span>
+                          <span className="font-semibold text-blue-700">1-2km Priority</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Official MOE Statutory Disclaimer */}
+            <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-xs text-amber-900 flex items-start gap-3">
+              <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <strong className="font-semibold block text-amber-950">Official MOE P1 Registration Disclaimer:</strong>
+                <p className="leading-relaxed text-[11px] text-amber-800">
+                  Home-school distance is one factor in MOE's P1 registration and balloting framework. It does not guarantee admission. Distance is calculated based on the School Land Boundary (SLB). Always verify exact address eligibility via OneMap SchoolQuery. Historical balloting data is provided for analytical reference only and does not predict future admission outcomes.
+                </p>
+              </div>
             </div>
           </div>
         )}
@@ -309,32 +752,68 @@ export const NeighbourhoodDetailTabs: React.FC<NeighbourhoodDetailTabsProps> = (
         {/* 3. SCHOOLS TAB */}
         {activeTab === 'schools' && (
           <div className="space-y-6">
-            <div className="bg-purple-50/60 p-4 rounded-xl border border-purple-200/80">
-              <h3 className="text-xs font-bold text-purple-950 uppercase tracking-wide mb-1">
-                MOE Primary School Catchment Analysis
-              </h3>
-              <p className="text-xs text-purple-900 leading-relaxed">
-                Under Singapore MOE balloting rules, residing within 1km grants top priority in Phase 2C and alumni phases.
-              </p>
+            <div className="bg-purple-50/60 p-4 rounded-xl border border-purple-200/80 flex items-start gap-3">
+              <GraduationCap className="w-5 h-5 text-purple-600 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-xs font-bold text-purple-950 uppercase tracking-wide mb-1">
+                  MOE Primary School Catchment & Distance Categories
+                </h3>
+                <p className="text-xs text-purple-900 leading-relaxed">
+                  Singapore Primary 1 registration gives priority to children living within 1km, followed by 1km to 2km. Below are all primary schools situated within the educational catchment of <strong>{n.name}</strong>.
+                </p>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {n.primarySchools.map((sch) => (
-                <div key={sch.name} className="p-3.5 bg-white rounded-xl border border-slate-200 shadow-2xs flex flex-col justify-between">
-                  <div>
-                    <div className="flex justify-between items-start mb-1">
-                      <h4 className="text-xs font-bold text-slate-900">{sch.name}</h4>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-100 text-purple-800">
-                        {sch.distanceKm} km
-                      </span>
+              {n.primarySchools.map((sch) => {
+                const isWithin1km = sch.distanceKm <= 1.0;
+                return (
+                  <div key={sch.name} className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
+                    isWithin1km ? 'bg-white border-blue-200 shadow-2xs' : 'bg-slate-50/60 border-slate-200'
+                  }`}>
+                    <div>
+                      <div className="flex justify-between items-start mb-1.5">
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <h4 className="text-xs font-bold text-[#0F172A]">{sch.name}</h4>
+                            {sch.sapStatus && (
+                              <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-blue-100 text-blue-800">SAP</span>
+                            )}
+                            {sch.gepStatus && (
+                              <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-purple-100 text-purple-800">GEP</span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-slate-500">{sch.schoolType} {sch.affiliatedSecondary ? `&bull; Affiliated to ${sch.affiliatedSecondary}` : ''}</span>
+                        </div>
+                        <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded-md ${
+                          isWithin1km ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
+                        }`}>
+                          {sch.distanceKm} km
+                        </span>
+                      </div>
+
+                      {sch.recentBallotingHistory && sch.recentBallotingHistory.length > 0 && (
+                        <div className="mt-2 text-[11px] bg-slate-50 p-2 rounded-lg border border-slate-100 text-slate-600">
+                          <span className="font-semibold block text-slate-700">Latest P1 Phase 2C Balloting:</span>
+                          <span>{sch.recentBallotingHistory[0].ballotingDetails}</span>
+                        </div>
+                      )}
                     </div>
-                    <span className="text-[11px] text-slate-600">{sch.ballotingCategory}</span>
+
+                    <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center text-[10px]">
+                      <span className={`font-semibold ${isWithin1km ? 'text-emerald-700' : 'text-slate-500'}`}>
+                        {isWithin1km ? '✓ Within 1km MOE Priority' : 'Within 1–2km Priority'}
+                      </span>
+                      <span className="text-slate-400">Opportunity: {sch.aiSchoolOpportunityScore || 80}/100</span>
+                    </div>
                   </div>
-                  <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between text-[10px] text-slate-500">
-                    <span>Within 1km Priority: {sch.distanceKm <= 1.0 ? 'Yes (Phase 2C)' : 'Within 2km'}</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
+            </div>
+
+            {/* Disclaimer */}
+            <div className="p-3.5 rounded-xl bg-slate-100 text-slate-500 text-[11px] leading-relaxed">
+              <strong>MOE Registration Rule:</strong> Distance is calculated strictly between the School Boundary Line (SBL) and the registered applicant address. Always cross-verify using OneMap SchoolQuery before lease or purchase execution.
             </div>
           </div>
         )}

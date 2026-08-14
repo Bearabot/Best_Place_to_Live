@@ -112,6 +112,109 @@ Available intents: 'buy', 'rent'.`;
   }
 });
 
+// Endpoint: Refine existing search criteria through conversational follow-ups
+app.post('/api/refine-query', async (req, res) => {
+  try {
+    const { currentQuery, refinementPrompt } = req.body;
+    if (!refinementPrompt || typeof refinementPrompt !== 'string') {
+      return res.status(400).json({ error: 'Refinement prompt is required' });
+    }
+
+    const ai = getAiClient();
+    if (!ai) {
+      // Basic fallback refinement
+      const updated = { ...currentQuery };
+      const lower = refinementPrompt.toLowerCase();
+      if (lower.includes('cheaper') || lower.includes('lower budget')) {
+        updated.budgetMax = Math.round(updated.budgetMax * 0.85);
+      } else if (lower.includes('increase budget') || lower.includes('higher budget')) {
+        const match = refinementPrompt.match(/\$?(\d+(?:\.\d+)?)\s*(?:m|million)/i);
+        if (match) updated.budgetMax = parseFloat(match[1]) * 1000000;
+        else updated.budgetMax = Math.round(updated.budgetMax * 1.25);
+      }
+      if (lower.includes('rent')) {
+        updated.intent = 'rent';
+        if (updated.budgetMax > 50000) updated.budgetMax = 4200;
+      } else if (lower.includes('buy')) {
+        updated.intent = 'buy';
+        if (updated.budgetMax < 50000) updated.budgetMax = 1800000;
+      }
+      if (lower.includes('commute')) {
+        updated.priorities = { ...updated.priorities, mrt: 'high' };
+      }
+      if (lower.includes('school') || lower.includes('p1')) {
+        updated.priorities = { ...updated.priorities, primarySchool: 'high', schoolMaxDistKm: 1 };
+      }
+      return res.json({
+        updatedQuery: updated,
+        aiExplanation: `Adjusted your criteria based on "${refinementPrompt}".`,
+      });
+    }
+
+    const systemInstruction = `You are WhereSG AI Property Advisor.
+The user wants to refine their existing search parameters using a natural-language follow-up instruction.
+Modify the existing parameters strictly according to their new follow-up request without resetting unchanged fields.
+Return a JSON object containing the updated parameters and a 1-2 sentence conversational explanation.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.7-flash',
+      contents: `Existing Query: ${JSON.stringify(currentQuery)}
+User Follow-up Request: "${refinementPrompt}"
+
+Produce the updated query object and a concise explanation of what changed.`,
+      config: {
+        systemInstruction,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            aiExplanation: { type: Type.STRING, description: '1-2 sentence polite explanation of how the search was updated.' },
+            intent: { type: Type.STRING, description: "'buy' or 'rent'" },
+            propertyType: { type: Type.STRING, description: "'condo', 'hdb', 'landed', or 'all'" },
+            budgetMax: { type: Type.NUMBER },
+            budgetMin: { type: Type.NUMBER },
+            bedrooms: { type: Type.INTEGER },
+            objective: { type: Type.STRING, description: "'p1_application' or 'general'" },
+            priorities: {
+              type: Type.OBJECT,
+              properties: {
+                mrt: { type: Type.STRING },
+                primarySchool: { type: Type.STRING },
+                schoolMaxDistKm: { type: Type.INTEGER },
+                hawkerFood: { type: Type.STRING },
+                shoppingMall: { type: Type.STRING },
+                parksGreenery: { type: Type.STRING },
+                quietness: { type: Type.STRING },
+                healthcare: { type: Type.STRING },
+              },
+            },
+          },
+          required: ['aiExplanation', 'intent', 'propertyType', 'budgetMax', 'bedrooms'],
+        },
+      },
+    });
+
+    const parsedJson = JSON.parse(response.text?.trim() || '{}');
+    const updatedQuery = {
+      ...currentQuery,
+      ...parsedJson,
+      priorities: {
+        ...currentQuery.priorities,
+        ...(parsedJson.priorities || {}),
+      },
+    };
+    delete updatedQuery.aiExplanation;
+
+    return res.json({
+      updatedQuery,
+      aiExplanation: parsedJson.aiExplanation || `Refined recommendations according to "${refinementPrompt}".`,
+    });
+  } catch (error) {
+    console.error('Error refining query:', error);
+    return res.status(500).json({ error: 'Failed to refine search query' });
+  }
+});
+
 // Endpoint: Generate deep AI insights and customized narrative for a neighbourhood
 app.post('/api/generate-insights', async (req, res) => {
   try {

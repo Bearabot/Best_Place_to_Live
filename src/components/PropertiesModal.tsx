@@ -117,7 +117,7 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <School className="w-3.5 h-3.5 text-blue-600" />
-                      <span>{schoolDist} km to Primary</span>
+                      <span>{prop.nearestPrimarySchool || `${schoolDist} km to School`}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Bed className="w-3.5 h-3.5 text-blue-600" />
@@ -128,6 +128,27 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({
                       <span>{prop.tenure}</span>
                     </div>
                   </div>
+
+                  {/* P1 Admission Catchment Badge */}
+                  <div className="p-2.5 rounded-xl bg-blue-50/60 border border-blue-100 flex items-center justify-between text-[11px]">
+                    <div className="flex items-center gap-1.5 text-blue-900 font-medium">
+                      <School className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <span>
+                        {prop.nearestPrimarySchoolMOEDistanceCategory === 'within_1km'
+                          ? '✓ MOE <1km Priority Catchment'
+                          : '1km – 2km Secondary Priority'}
+                      </span>
+                    </div>
+                    <span className="font-mono font-bold text-blue-700 bg-white px-2 py-0.5 rounded-md border border-blue-200">
+                      P1 Score: {prop.primarySchoolOpportunityScore || 85}/100
+                    </span>
+                  </div>
+
+                  {prop.p1BoundaryRisk && prop.p1BoundaryRisk !== 'None' && (
+                    <div className="text-[10px] text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+                      ⚠️ {prop.p1BoundaryRisk} — check OneMap SchoolQuery
+                    </div>
+                  )}
 
                   {prop.description && (
                     <p className="text-xs text-slate-500 leading-relaxed pt-1 line-clamp-2">

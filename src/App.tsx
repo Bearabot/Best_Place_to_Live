@@ -12,9 +12,11 @@ import { SavedModal } from './components/SavedModal';
 import { PropertiesModal } from './components/PropertiesModal';
 import { ExportReportModal } from './components/ExportReportModal';
 import { InfoModals } from './components/InfoModals';
+import { ConversationalAdvisor } from './components/ConversationalAdvisor';
+import { RentVsBuyModal } from './components/RentVsBuyModal';
 import { SINGAPORE_NEIGHBOURHOODS } from './data/singaporeData';
 import { calculateNeighbourhoodScores, DEFAULT_QUERY } from './utils/recommendationEngine';
-import { SearchQuery, NeighbourhoodScore } from './types';
+import { SearchQuery, NeighbourhoodScore, UserObjective } from './types';
 
 export default function App() {
   const [currentView, setCurrentView] = useState<'landing' | 'results'>('landing');
@@ -30,6 +32,7 @@ export default function App() {
   const [isSavedOpen, setIsSavedOpen] = useState<boolean>(false);
   const [isPropertiesOpen, setIsPropertiesOpen] = useState<boolean>(false);
   const [isExportReportOpen, setIsExportReportOpen] = useState<boolean>(false);
+  const [isRentVsBuyOpen, setIsRentVsBuyOpen] = useState<boolean>(false);
   const [infoModalType, setInfoModalType] = useState<'howItWorks' | 'dataSources' | 'about' | null>(null);
 
   // Compute recommendation scores dynamically
@@ -42,14 +45,30 @@ export default function App() {
     return scores.find((s) => s.neighbourhoodId === activeNeighbourhoodId) || scores[0];
   }, [scores, activeNeighbourhoodId]);
 
+  // Handle Objective Switch directly
+  const handleObjectiveChange = (newObjective: UserObjective) => {
+    setQuery((prev) => {
+      const updated = {
+        ...prev,
+        objective: newObjective,
+      };
+      const newScores = calculateNeighbourhoodScores(updated, SINGAPORE_NEIGHBOURHOODS);
+      if (newScores.length > 0) {
+        setActiveNeighbourhoodId(newScores[0].neighbourhoodId);
+      }
+      return updated;
+    });
+  };
+
   // Handle Search from Landing or Header
-  const handleSearch = async (promptText: string) => {
+  const handleSearch = async (promptText: string, objectiveOverride?: UserObjective) => {
     setIsLoading(true);
+    const chosenObjective = objectiveOverride || query.objective || 'general';
     try {
       const response = await fetch('/api/parse-query', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: promptText }),
+        body: JSON.stringify({ prompt: promptText, objective: chosenObjective }),
       });
 
       if (response.ok) {
@@ -57,6 +76,7 @@ export default function App() {
         
         // Construct updated query object
         const updatedQuery: SearchQuery = {
+          objective: chosenObjective,
           rawPrompt: promptText,
           intent: parsed.intent || 'buy',
           propertyType: parsed.propertyType || 'condo',
@@ -76,7 +96,7 @@ export default function App() {
           }),
           priorities: parsed.priorities || {
             mrt: 'high',
-            primarySchool: 'high',
+            primarySchool: chosenObjective === 'p1_application' ? 'high' : 'high',
             schoolMaxDistKm: 1,
             hawkerFood: 'high',
             shoppingMall: 'high',
@@ -168,6 +188,7 @@ export default function App() {
           <SearchPreferencesBar
             query={query}
             onEditSearch={() => setIsSearchFilterOpen(true)}
+            onObjectiveChange={handleObjectiveChange}
             resultCount={scores.length}
           />
 
@@ -188,7 +209,20 @@ export default function App() {
               </div>
 
               {/* Right Column: Interactive Map & Deep Details (8 cols) */}
-              <div className="lg:col-span-8 space-y-4">
+              <div className="lg:col-span-8 space-y-5">
+                {/* AI Conversational Advisor Card */}
+                <ConversationalAdvisor
+                  currentQuery={query}
+                  onQueryRefined={(updatedQ) => {
+                    setQuery(updatedQ);
+                    const newScores = calculateNeighbourhoodScores(updatedQ, SINGAPORE_NEIGHBOURHOODS);
+                    if (newScores.length > 0) {
+                      setActiveNeighbourhoodId(newScores[0].neighbourhoodId);
+                    }
+                  }}
+                  onOpenRentVsBuy={() => setIsRentVsBuyOpen(true)}
+                />
+
                 {/* Interactive Singapore SVG Map with Active Boundary Glow & Filterable POIs */}
                 <InteractiveMap
                   activeNeighbourhood={activeScoreItem.neighbourhood}
@@ -207,6 +241,7 @@ export default function App() {
                   onToggleCompare={() => handleToggleCompare(activeScoreItem.neighbourhoodId)}
                   onOpenProperties={() => setIsPropertiesOpen(true)}
                   onOpenExportReport={() => setIsExportReportOpen(true)}
+                  onOpenRentVsBuy={() => setIsRentVsBuyOpen(true)}
                 />
               </div>
             </div>
@@ -215,6 +250,13 @@ export default function App() {
       )}
 
       {/* Modals & Dialogs */}
+      <RentVsBuyModal
+        isOpen={isRentVsBuyOpen}
+        onClose={() => setIsRentVsBuyOpen(false)}
+        neighbourhood={activeScoreItem.neighbourhood}
+        initialPrice={activeScoreItem.indicativePrice || activeScoreItem.neighbourhood.medianCondoPrice3BR}
+        initialRent={activeScoreItem.neighbourhood.rentalCondo3BRMonthly}
+      />
       <SearchFiltersModal
         isOpen={isSearchFilterOpen}
         onClose={() => setIsSearchFilterOpen(false)}

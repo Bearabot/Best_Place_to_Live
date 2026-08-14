@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Star, ChevronRight, Bookmark, GitCompare } from 'lucide-react';
+import { Star, ChevronRight, Bookmark, GitCompare, GraduationCap, ShieldCheck } from 'lucide-react';
 import { NeighbourhoodScore } from '../types';
 
 interface NeighbourhoodListProps {
@@ -43,6 +43,7 @@ export const NeighbourhoodList: React.FC<NeighbourhoodListProps> = ({
           const isTopPick = index === 0;
           const isSaved = savedIds.includes(item.neighbourhoodId);
           const isCompared = compareIds.includes(item.neighbourhoodId);
+          const p1 = item.p1Analysis;
 
           return (
             <div
@@ -101,9 +102,44 @@ export const NeighbourhoodList: React.FC<NeighbourhoodListProps> = ({
                 />
               </div>
 
+              {/* Sub-scores mini pills */}
+              <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-[10px]">
+                <div className="bg-[#F8FAFC] p-1.5 rounded-lg border border-slate-100 text-center">
+                  <span className="text-slate-400 block font-medium">Value</span>
+                  <strong className="font-mono text-slate-800 font-bold">{item.valueScore || 80}</strong>
+                </div>
+                <div className="bg-[#F8FAFC] p-1.5 rounded-lg border border-slate-100 text-center">
+                  <span className="text-slate-400 block font-medium">Access</span>
+                  <strong className="font-mono text-slate-800 font-bold">{item.accessibilityScore || 85}</strong>
+                </div>
+                <div className="bg-[#F8FAFC] p-1.5 rounded-lg border border-slate-100 text-center">
+                  <span className="text-slate-400 block font-medium">Lifestyle</span>
+                  <strong className="font-mono text-slate-800 font-bold">{item.lifestyleScore || 82}</strong>
+                </div>
+              </div>
+
+              {/* P1 Badge Indicator if P1 objective is active */}
+              {p1 && (
+                <div className="mt-2 flex items-center justify-between gap-1 text-[11px] bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/80">
+                  <span className="inline-flex items-center gap-1 font-semibold text-blue-700">
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span>{p1.schoolsWithin1KmCount} Primary {p1.schoolsWithin1KmCount === 1 ? 'School' : 'Schools'} ≤ 1km</span>
+                  </span>
+                  <span className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                    p1.ballotingRiskLevel === 'Low Risk'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : p1.ballotingRiskLevel === 'High Competition'
+                      ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                      : 'bg-blue-50 text-blue-700 border border-blue-200'
+                  }`}>
+                    {p1.ballotingRiskLevel}
+                  </span>
+                </div>
+              )}
+
               {/* Quick Card Action Badges */}
               <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-medium">
-                <span>{item.neighbourhood.mrtStations.length} MRT &bull; {item.neighbourhood.primarySchools.length} Schools</span>
+                <span>{item.neighbourhood.mrtStations.length} MRT &bull; ~{item.nearestMrtWalkMin || 6}m walk</span>
                 <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                   <button
                     onClick={() => onToggleSave(item.neighbourhoodId)}

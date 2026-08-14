@@ -1,4 +1,5 @@
 import { Neighbourhood, WorkplaceTarget } from '../types';
+import { SINGAPORE_PRIMARY_SCHOOLS } from './schoolsData';
 
 export const WORKPLACE_DESTINATIONS: WorkplaceTarget[] = [
   { id: 'mbfc', name: 'MBFC / Raffles Place (CBD)', label: 'MBFC / Raffles Place', targetMinutes: 45 },
@@ -12,7 +13,7 @@ export const WORKPLACE_DESTINATIONS: WorkplaceTarget[] = [
 
 export const SINGAPORE_WORKPLACES = WORKPLACE_DESTINATIONS;
 
-export const SINGAPORE_NEIGHBOURHOODS: Neighbourhood[] = [
+const RAW_SINGAPORE_NEIGHBOURHOODS: Neighbourhood[] = [
   {
     id: 'tampines',
     name: 'Tampines',
@@ -1132,4 +1133,13 @@ export const SINGAPORE_NEIGHBOURHOODS: Neighbourhood[] = [
       { id: 'mp-poi-4', name: 'East Coast Park Beach & Coastal PlayGrove', type: 'park', x: 685, y: 500, details: '15km coastal paradise' },
     ],
   },
-];
+].map((neighbourhood) => {
+  const enrichedSchools = SINGAPORE_PRIMARY_SCHOOLS[neighbourhood.id] || neighbourhood.primarySchools;
+  return {
+    ...neighbourhood,
+    primarySchools: enrichedSchools,
+  };
+}) as Neighbourhood[];
+
+export const SINGAPORE_NEIGHBOURHOODS: Neighbourhood[] = RAW_SINGAPORE_NEIGHBOURHOODS;
+

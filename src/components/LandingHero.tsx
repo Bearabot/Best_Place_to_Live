@@ -1,13 +1,41 @@
 import React, { useState } from 'react';
-import { Search, Sparkles, ShieldCheck, Brain, UserCheck, BookmarkCheck, Building2, School, Train, DollarSign, Trees, HeartPulse } from 'lucide-react';
+import { Search, Sparkles, ShieldCheck, Brain, UserCheck, BookmarkCheck, Building2, School, Train, DollarSign, Trees, HeartPulse, GraduationCap, Compass } from 'lucide-react';
+import { UserObjective } from '../types';
 
 interface LandingHeroProps {
-  onSearch: (prompt: string) => void;
+  onSearch: (prompt: string, objective?: UserObjective) => void;
   isLoading: boolean;
   onOpenAdvancedFilter: () => void;
 }
 
-const EXAMPLE_PROMPTS = [
+const P1_EXAMPLE_PROMPTS = [
+  {
+    id: 'p1-top-clusters',
+    icon: GraduationCap,
+    title: 'Top Primary Clusters (Bukit Timah / Bishan / Marine Parade)',
+    prompt: 'Family targeting 1km to top SAP/GEP Primary Schools (e.g. Nanyang, Catholic High, Tao Nan), 3-bedroom condo under $2M with good MRT access.',
+  },
+  {
+    id: 'p1-phase2c-safe',
+    icon: School,
+    title: 'Phase 2C Safe Balloting: 3+ Schools within 1km',
+    prompt: 'Young parents looking for resale HDB or condo under $1.4M in an estate with 3+ primary schools within 1km to avoid balloting risk.',
+  },
+  {
+    id: 'p1-east-corridor',
+    icon: Building2,
+    title: 'East Coast School Corridor & CBD Commute',
+    prompt: 'Looking for 3-bedroom home near Tao Nan / CHIJ Katong within 1km, budget $2.2M, with commute to MBFC / CBD under 30 minutes.',
+  },
+  {
+    id: 'p1-heartland-value',
+    icon: DollarSign,
+    title: 'Heartland Value: Tampines / Pasir Ris Schools',
+    prompt: 'Executive condo or 4-Room HDB under $1M within 1km of St. Hilda\'s or Gongshang Primary with walking distance to MRT.',
+  },
+];
+
+const GENERAL_EXAMPLE_PROMPTS = [
   {
     id: 'young-couple',
     icon: Building2,
@@ -17,7 +45,7 @@ const EXAMPLE_PROMPTS = [
   {
     id: 'family-kids',
     icon: School,
-    title: 'Family with kids, near good schools and MRT',
+    title: 'Family with kids, near parks & MRT',
     prompt: 'We are a family of four looking for a 3-bedroom condo under $1.8m. I work at MBFC and my wife works at Changi. We want to be near MRT, within 1km of a primary school and near parks.',
   },
   {
@@ -39,22 +67,34 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
   isLoading,
   onOpenAdvancedFilter,
 }) => {
+  const [objective, setObjective] = useState<UserObjective>('general');
   const [promptText, setPromptText] = useState(
     'We are a family of four looking for a 3-bedroom condo under $1.8m. I work at MBFC and my wife works at Changi. We want to be near MRT, within 1km of a primary school and near parks.'
   );
 
+  const handleObjectiveSelect = (newObjective: UserObjective) => {
+    setObjective(newObjective);
+    if (newObjective === 'p1_application') {
+      setPromptText('Family targeting 1km to top SAP/GEP Primary Schools (e.g. Nanyang, Catholic High, Tao Nan, St. Hilda\'s), 3-bedroom condo under $2M with good MRT access.');
+    } else {
+      setPromptText('We are a family of four looking for a 3-bedroom condo under $1.8m. I work at MBFC and my wife works at Changi. We want to be near MRT, within 1km of a primary school and near parks.');
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (promptText.trim()) {
-      onSearch(promptText.trim());
+      onSearch(promptText.trim(), objective);
     }
   };
+
+  const currentPrompts = objective === 'p1_application' ? P1_EXAMPLE_PROMPTS : GENERAL_EXAMPLE_PROMPTS;
 
   return (
     <div id="landing-hero-container" className="min-h-[calc(100vh-4rem)] flex flex-col justify-between">
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 w-full">
         {/* Hero Title & Vector Skyline */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center mb-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center mb-8">
           <div className="lg:col-span-7">
             <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Singapore Real Estate Intelligence</div>
             <h1 className="text-4xl sm:text-5xl font-extrabold text-[#0F172A] tracking-tight leading-[1.15] mb-4">
@@ -110,12 +150,82 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
           </div>
         </div>
 
+        {/* User Objective Switch */}
+        <div id="user-objective-switch-container" className="mb-6">
+          <div className="flex items-center justify-between mb-2.5">
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Select Primary Objective</span>
+            <span className="text-xs text-blue-600 font-medium">Customizes recommendation weights</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/80">
+            {/* Option 1: Acing the P1 Application System */}
+            <button
+              id="objective-switch-p1"
+              type="button"
+              onClick={() => handleObjectiveSelect('p1_application')}
+              className={`p-3.5 sm:p-4 rounded-xl text-left transition-all cursor-pointer flex items-start gap-3 border ${
+                objective === 'p1_application'
+                  ? 'bg-white text-[#0F172A] border-blue-600 shadow-md ring-2 ring-blue-500/20'
+                  : 'bg-transparent text-slate-600 border-transparent hover:bg-white/60'
+              }`}
+            >
+              <div className={`p-2.5 rounded-xl shrink-0 transition-colors ${
+                objective === 'p1_application' ? 'bg-blue-600 text-white' : 'bg-slate-200/70 text-slate-600'
+              }`}>
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 mb-0.5">
+                  <span className="text-xs sm:text-sm font-bold text-[#0F172A]">1) Acing the P1 Application System</span>
+                  {objective === 'p1_application' && (
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded">Active</span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 leading-snug">
+                  Prioritize 1km home-school MOE Phase 2C priority, balloting safety buffers & school clusters.
+                </p>
+              </div>
+            </button>
+
+            {/* Option 2: General buyer / renter */}
+            <button
+              id="objective-switch-general"
+              type="button"
+              onClick={() => handleObjectiveSelect('general')}
+              className={`p-3.5 sm:p-4 rounded-xl text-left transition-all cursor-pointer flex items-start gap-3 border ${
+                objective === 'general'
+                  ? 'bg-white text-[#0F172A] border-blue-600 shadow-md ring-2 ring-blue-500/20'
+                  : 'bg-transparent text-slate-600 border-transparent hover:bg-white/60'
+              }`}
+            >
+              <div className={`p-2.5 rounded-xl shrink-0 transition-colors ${
+                objective === 'general' ? 'bg-[#0F172A] text-white' : 'bg-slate-200/70 text-slate-600'
+              }`}>
+                <Compass className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 mb-0.5">
+                  <span className="text-xs sm:text-sm font-bold text-[#0F172A]">2) General buyer / renter</span>
+                  {objective === 'general' && (
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-slate-100 text-slate-700 border border-slate-300 rounded">Active</span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 leading-snug">
+                  Balanced commute times, budget affordability, MRT access, hawker amenities & lifestyle.
+                </p>
+              </div>
+            </button>
+          </div>
+        </div>
+
         {/* Natural Language Prompt Search Box */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm mb-8">
           <form onSubmit={handleSubmit}>
             <div className="flex items-center justify-between mb-3">
               <label htmlFor="search-prompt-input" className="block text-sm font-bold text-[#0F172A] tracking-tight">
-                Describe your lifestyle, family & preferences
+                {objective === 'p1_application'
+                  ? 'Describe your P1 school target, preferred budget & property type'
+                  : 'Describe your lifestyle, family & preferences'}
               </label>
               <button
                 type="button"
@@ -132,7 +242,9 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
                 rows={3}
                 value={promptText}
                 onChange={(e) => setPromptText(e.target.value)}
-                placeholder="Example: We are a family of four looking for a 3-bedroom condo under $1.8m. I work at MBFC and my wife works at Changi. We want to be near MRT, within 1km of a primary school and near parks."
+                placeholder={objective === 'p1_application'
+                  ? 'Example: Family targeting 1km to top Primary Schools (e.g. Nanyang, Catholic High, Tao Nan), 3-bedroom condo under $2M with good MRT access.'
+                  : 'Example: We are a family of four looking for a 3-bedroom condo under $1.8m. I work at MBFC and my wife works at Changi. We want to be near MRT, within 1km of a primary school and near parks.'}
                 className="w-full px-4 py-3.5 text-sm sm:text-base text-[#0F172A] bg-[#F8FAFC] border border-slate-200 rounded-2xl focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-600 focus:border-transparent resize-none leading-relaxed transition-all placeholder:text-slate-400 font-sans"
               />
               <div className="absolute bottom-3.5 right-3.5 text-slate-400">
@@ -143,7 +255,11 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
               <div className="text-xs text-slate-500 flex items-center gap-2">
                 <span className="inline-block w-2 h-2 rounded-full bg-blue-600" />
-                <span>AI parses commute, budget, schools, amenities & official URA/HDB metrics</span>
+                <span>
+                  {objective === 'p1_application'
+                    ? 'P1 Mode: Weights 1km MOE catchment, SAP/GEP schools & balloting risk buffers'
+                    : 'General Mode: Balanced multi-factor analysis across commute, price & amenities'}
+                </span>
               </div>
 
               <button
@@ -171,14 +287,17 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
         {/* Try Example Prompts */}
         <div className="mb-14">
           <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Example Criteria Presets</p>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+              {objective === 'p1_application' ? 'P1 Application Strategy Presets' : 'Example Criteria Presets'}
+            </p>
             <div className="flex gap-2 text-xs font-medium">
-              <span className="text-blue-600 border-b-2 border-blue-600 pb-0.5 px-1">Curated</span>
-              <span className="text-slate-400 pb-0.5 px-1">Recent</span>
+              <span className="text-blue-600 border-b-2 border-blue-600 pb-0.5 px-1 font-semibold">
+                {objective === 'p1_application' ? 'P1 Focused' : 'General Living'}
+              </span>
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {EXAMPLE_PROMPTS.map((item) => {
+            {currentPrompts.map((item) => {
               const Icon = item.icon;
               return (
                 <button
@@ -186,7 +305,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
                   id={`example-prompt-${item.id}`}
                   onClick={() => {
                     setPromptText(item.prompt);
-                    onSearch(item.prompt);
+                    onSearch(item.prompt, objective);
                   }}
                   className="flex items-start gap-3.5 p-4 bg-white hover:bg-slate-50 rounded-2xl border border-slate-200 text-left transition-all hover:shadow-lg hover:border-slate-300 cursor-pointer group"
                 >
@@ -210,7 +329,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
             <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Architecture & Data Logic</div>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]">Precision Real Estate Engine</h2>
             <p className="text-slate-500 text-sm mt-1">
-              Engineered specifically for Singapore homebuyers and tenants with zero hallucinations.
+              Engineered specifically for Singapore homebuyers, parents and tenants with zero hallucinations.
             </p>
           </div>
 
@@ -221,7 +340,17 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
               </div>
               <h3 className="text-sm font-bold text-[#0F172A] mb-1.5">Official Data Provenance</h3>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Powered directly by gov.sg data: URA caveat transactions, LTA DataMall, SingStat, and OneMap.
+                Powered directly by gov.sg data: MOE SchoolFinder, URA caveat transactions, LTA DataMall, SingStat, and OneMap.
+              </p>
+            </div>
+
+            <div className="bg-white p-6 rounded-3xl border border-slate-200 hover:shadow-xl transition-shadow">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4 border border-blue-100">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm font-bold text-[#0F172A] mb-1.5">P1 Registration System</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Precise 1km distance priority scoring, Phase 2C risk assessments, and multi-school backup coverage.
               </p>
             </div>
 
@@ -231,17 +360,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
               </div>
               <h3 className="text-sm font-bold text-[#0F172A] mb-1.5">Metric Optimization</h3>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Advanced multi-metric analysis matches the exact lifestyle, commute, and schools you care about.
-              </p>
-            </div>
-
-            <div className="bg-white p-6 rounded-3xl border border-slate-200 hover:shadow-xl transition-shadow">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4 border border-blue-100">
-                <UserCheck className="w-5 h-5" />
-              </div>
-              <h3 className="text-sm font-bold text-[#0F172A] mb-1.5">Personalised Scoring</h3>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Ranked recommendations with granular score breakdowns and transparent explanations.
+                Advanced multi-metric analysis matches your exact workplace commute, budget ceiling, and lifestyle.
               </p>
             </div>
 
@@ -251,7 +370,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
               </div>
               <h3 className="text-sm font-bold text-[#0F172A] mb-1.5">Save & Compare Matrix</h3>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Shortlist favourite estates, compare side-by-side matrices, and export printable PDF reports.
+                Shortlist favourite estates, compare side-by-side metrics, and export comprehensive printable PDF reports.
               </p>
             </div>
           </div>
@@ -269,6 +388,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
               <div className="flex items-center gap-1.5 text-slate-900 font-bold">
                 <div className="w-2 h-2 rounded-full bg-blue-600" /> data.gov.sg
               </div>
+              <div>MOE SchoolFinder</div>
               <div>SingStat</div>
               <div className="flex items-center gap-1">
                 <Train className="w-3.5 h-3.5 text-blue-600" /> LTA DataMall

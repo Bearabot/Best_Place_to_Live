@@ -129,29 +129,78 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {/* Metric Rows */}
-                    <tr className="hover:bg-slate-50/50">
-                      <td className="p-3.5 font-medium text-slate-500 bg-[#F8FAFC]">Median 3BR Condo</td>
-                      {compareNeighbourhoods.map((n) => (
-                        <td key={n.id} className="p-3.5 font-mono font-bold text-[#0F172A] border-l border-slate-100">
-                          ${(n.medianCondoPrice3BR / 1000000).toFixed(2)}M <span className="text-slate-400 font-normal">(${n.avgCondoPSF} psf)</span>
-                        </td>
-                      ))}
+                    <tr className="hover:bg-slate-50/50 bg-blue-50/30">
+                      <td className="p-3.5 font-bold text-slate-700 bg-slate-100/70">Dimension Scores</td>
+                      {compareNeighbourhoods.map((n) => {
+                        const s = scoreMap.get(n.id);
+                        return (
+                          <td key={n.id} className="p-3.5 border-l border-slate-200">
+                            <div className="space-y-1 text-[11px] font-medium">
+                              <div className="flex justify-between">
+                                <span className="text-slate-500">Value Score:</span>
+                                <strong className="font-mono text-slate-800">{s?.valueScore || 80}/100</strong>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-slate-500">Accessibility:</span>
+                                <strong className="font-mono text-slate-800">{s?.accessibilityScore || 85}/100</strong>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-slate-500">Lifestyle:</span>
+                                <strong className="font-mono text-slate-800">{s?.lifestyleScore || 82}/100</strong>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-slate-500">{query.intent === 'buy' ? 'Investment:' : 'Rental Value:'}</span>
+                                <strong className="font-mono text-slate-800">{query.intent === 'buy' ? s?.investmentScore || 84 : s?.rentalValueScore || 86}/100</strong>
+                              </div>
+                            </div>
+                          </td>
+                        );
+                      })}
                     </tr>
 
                     <tr className="hover:bg-slate-50/50">
-                      <td className="p-3.5 font-medium text-slate-500 bg-[#F8FAFC]">Median 4-Room HDB</td>
-                      {compareNeighbourhoods.map((n) => (
-                        <td key={n.id} className="p-3.5 font-mono font-medium text-[#0F172A] border-l border-slate-100">
-                          ${(n.medianHDB4RoomPrice / 1000).toFixed(0)}k <span className="text-slate-400 font-normal">(${n.avgHDBPSF} psf)</span>
-                        </td>
-                      ))}
+                      <td className="p-3.5 font-medium text-slate-500 bg-[#F8FAFC]">Indicative Price / Rent</td>
+                      {compareNeighbourhoods.map((n) => {
+                        const s = scoreMap.get(n.id);
+                        return (
+                          <td key={n.id} className="p-3.5 font-mono font-bold text-[#0F172A] border-l border-slate-100">
+                            {query.intent === 'buy'
+                              ? `$${((s?.indicativePrice || n.medianCondoPrice3BR) / 1000000).toFixed(2)}M`
+                              : `$${(s?.indicativePrice || n.rentalCondo3BRMonthly).toLocaleString()}/mo`}
+                            <span className="text-slate-400 font-normal block text-[11px]">
+                              ${s?.indicativePsf || n.avgCondoPSF} psf ({s?.indicativeSizeSqft || 1050} sqft)
+                            </span>
+                          </td>
+                        );
+                      })}
                     </tr>
 
                     <tr className="hover:bg-slate-50/50">
-                      <td className="p-3.5 font-medium text-slate-500 bg-[#F8FAFC]">Rental (3BR Condo)</td>
+                      <td className="p-3.5 font-medium text-slate-500 bg-[#F8FAFC]">Transaction Benchmark</td>
+                      {compareNeighbourhoods.map((n) => {
+                        const s = scoreMap.get(n.id);
+                        const diff = s?.comparableDiffPercent || 0;
+                        return (
+                          <td key={n.id} className="p-3.5 font-mono font-medium text-slate-700 border-l border-slate-100">
+                            <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${
+                              diff >= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+                            }`}>
+                              {diff >= 0 ? `${diff}% below island avg` : `${Math.abs(diff)}% premium`}
+                            </span>
+                            <span className="text-slate-400 text-[10px] block mt-0.5 font-sans">
+                              Based on {s?.comparableCount || 20} URA/HDB caveats
+                            </span>
+                          </td>
+                        );
+                      })}
+                    </tr>
+
+                    <tr className="hover:bg-slate-50/50">
+                      <td className="p-3.5 font-medium text-slate-500 bg-[#F8FAFC]">Nearest MRT Walk</td>
                       {compareNeighbourhoods.map((n) => (
-                        <td key={n.id} className="p-3.5 font-mono font-bold text-blue-600 border-l border-slate-100">
-                          ${n.rentalCondo3BRMonthly.toLocaleString()}/mo
+                        <td key={n.id} className="p-3.5 font-medium text-slate-700 border-l border-slate-100">
+                          <span className="font-bold text-[#0F172A]">~{n.mrtStations[0]?.distanceWalkMin || 6} mins</span>
+                          <span className="text-slate-400 text-[11px] block font-normal">{n.mrtStations[0]?.name}</span>
                         </td>
                       ))}
                     </tr>
